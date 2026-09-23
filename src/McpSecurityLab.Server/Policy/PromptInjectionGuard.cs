@@ -12,6 +12,7 @@ public sealed class PromptInjectionGuard : IPromptInjectionGuard
         _patterns = options.Value.InjectionPatterns
             .Where(p => !string.IsNullOrWhiteSpace(p))
             .Select(p => p.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
     }
 

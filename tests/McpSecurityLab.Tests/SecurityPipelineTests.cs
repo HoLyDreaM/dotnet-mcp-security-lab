@@ -40,11 +40,43 @@ public sealed class SecurityPipelineTests
         using var sp = TestHost.CreateProvider();
         var sut = sp.GetRequiredService<IDocumentWorkspaceAppService>();
 
-        // tenant-b anahtarı ile tenant-a belgesi
+        // tenant-b anahtarı ile tenant-a belgesi — yanıt not_found ile aynı (oracle yok)
         var result = sut.GetDocumentSummary(TestHost.OtherTenantKey, "doc-a-1");
 
         Assert.False(result.Success);
-        Assert.Equal("forbidden", result.Error!.Code);
+        Assert.Equal("not_found", result.Error!.Code);
+    }
+
+    [Fact]
+    public void Update_WithoutApproval_Deny()
+    {
+        using var sp = TestHost.CreateProvider();
+        var sut = sp.GetRequiredService<IDocumentWorkspaceAppService>();
+
+        var result = sut.UpdateDocumentStatus(
+            TestHost.EditorKey,
+            "doc-a-1",
+            "Published",
+            approvalToken: null,
+            idempotencyKey: "idem-no-approval");
+
+        Assert.False(result.Success);
+        Assert.Equal("approval_required", result.Error!.Code);
+    }
+
+    [Fact]
+    public void Notify_WithoutApproval_Deny()
+    {
+        using var sp = TestHost.CreateProvider();
+        var sut = sp.GetRequiredService<IDocumentWorkspaceAppService>();
+
+        var result = sut.RequestExternalNotify(
+            TestHost.EditorKey,
+            "Merhaba ekip",
+            approvalToken: null);
+
+        Assert.False(result.Success);
+        Assert.Equal("approval_required", result.Error!.Code);
     }
 
     [Fact]
@@ -96,9 +128,7 @@ public sealed class SecurityPipelineTests
             TestHost.ApprovalToken);
 
         Assert.True(denied.Success);
-        Assert.True(
-            denied.Value!.Outcome is "denied" or "escalated",
-            $"Beklenen denied/escalated, gelen: {denied.Value.Outcome}");
+        Assert.Equal("denied", denied.Value!.Outcome);
 
         var escalated = sut.RequestExternalNotify(
             TestHost.EditorKey,

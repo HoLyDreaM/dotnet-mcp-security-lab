@@ -2,6 +2,20 @@
 
 Tüm önemli değişiklikler bu dosyada tutulur.
 
+## [1.0.1] — 2026-03-23
+
+### Düzeltildi
+
+- Denetim alan adları (`approvalToken` vb.) için değer redaksiyonu
+- Yapılandırma yükleme sırası: önce `appsettings.example.json`, sonra yerel `appsettings.json`
+- Kiracı uyuşmazlığında istemciye `not_found` (oracle sızıntısı kapatıldı)
+- Yazma/bildirim onayında `Approver` rolü zorunluluğu
+- Idempotency anahtarı kiracı kapsamı (`tenantId:key`)
+
+### Eklendi
+
+- Onay negatif testleri: `Update_WithoutApproval_Deny`, `Notify_WithoutApproval_Deny`
+
 ## [1.0.0] — 2026-03-23
 
 ### Eklendi

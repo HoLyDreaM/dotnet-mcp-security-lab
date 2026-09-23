@@ -76,16 +76,16 @@ public sealed class DocumentWorkspaceAppService : IDocumentWorkspaceAppService
         try
         {
             var doc = _store.GetById(documentId);
-            if (doc is null)
+            // Kiracı uyuşmazlığı ile yokluğu aynı yanıtta birleştir (tenant oracle sızıntısı yok).
+            if (doc is null
+                || !string.Equals(doc.TenantId, caller!.TenantId, StringComparison.OrdinalIgnoreCase))
             {
-                _audit.Log("get_document_summary", caller, false, detail: "not_found");
+                _audit.Log(
+                    "get_document_summary",
+                    caller,
+                    false,
+                    detail: doc is null ? "not_found" : "tenant_mismatch");
                 return OperationResult<DocumentSummaryDto>.Fail("not_found", "Belge bulunamadı.");
-            }
-
-            if (!string.Equals(doc.TenantId, caller!.TenantId, StringComparison.OrdinalIgnoreCase))
-            {
-                _audit.Log("get_document_summary", caller, false, detail: "tenant_mismatch");
-                return OperationResult<DocumentSummaryDto>.Fail("forbidden", "Belge bu kiracıya ait değil.");
             }
 
             var dto = new DocumentSummaryDto
@@ -119,11 +119,9 @@ public sealed class DocumentWorkspaceAppService : IDocumentWorkspaceAppService
 
         try
         {
-            if (!_approval.Validate(approvalToken))
+            if (!TryValidateApproval(caller!, approvalToken, "update_document_status", out var approvalDeny))
             {
-                _audit.Log("update_document_status", caller, false, detail: "approval_required",
-                    fields: new Dictionary<string, string> { ["approvalToken"] = approvalToken ?? "" });
-                return OperationResult<UpdateStatusResultDto>.Fail("approval_required", "Geçerli approvalToken gerekli.");
+                return OperationResult<UpdateStatusResultDto>.Fail(approvalDeny!.Code, approvalDeny.Message);
             }
 
             if (string.IsNullOrWhiteSpace(idempotencyKey))
@@ -137,9 +135,10 @@ public sealed class DocumentWorkspaceAppService : IDocumentWorkspaceAppService
                 return OperationResult<UpdateStatusResultDto>.Fail("validation", "newStatus zorunludur.");
             }
 
-            var canonical = $"update_document_status|{documentId}|{newStatus}|{caller!.TenantId}";
+            var scopedKey = ScopeIdempotencyKey(caller!.TenantId, idempotencyKey);
+            var canonical = $"update_document_status|{documentId}|{newStatus}|{caller.TenantId}";
             var hash = _idempotency.ComputeRequestHash(canonical);
-            var begin = _idempotency.Begin(idempotencyKey, hash);
+            var begin = _idempotency.Begin(scopedKey, hash);
 
             switch (begin.Status)
             {
@@ -164,18 +163,16 @@ public sealed class DocumentWorkspaceAppService : IDocumentWorkspaceAppService
             try
             {
                 var doc = _store.GetById(documentId);
-                if (doc is null)
+                if (doc is null
+                    || !string.Equals(doc.TenantId, caller.TenantId, StringComparison.OrdinalIgnoreCase))
                 {
-                    _idempotency.Fail(idempotencyKey);
-                    _audit.Log("update_document_status", caller, false, detail: "not_found");
+                    _idempotency.Fail(scopedKey);
+                    _audit.Log(
+                        "update_document_status",
+                        caller,
+                        false,
+                        detail: doc is null ? "not_found" : "tenant_mismatch");
                     return OperationResult<UpdateStatusResultDto>.Fail("not_found", "Belge bulunamadı.");
-                }
-
-                if (!string.Equals(doc.TenantId, caller.TenantId, StringComparison.OrdinalIgnoreCase))
-                {
-                    _idempotency.Fail(idempotencyKey);
-                    _audit.Log("update_document_status", caller, false, detail: "tenant_mismatch");
-                    return OperationResult<UpdateStatusResultDto>.Fail("forbidden", "Belge bu kiracıya ait değil.");
                 }
 
                 doc.Status = newStatus.Trim();
@@ -187,13 +184,13 @@ public sealed class DocumentWorkspaceAppService : IDocumentWorkspaceAppService
                 };
 
                 var payload = JsonSerializer.Serialize(result);
-                _idempotency.Complete(idempotencyKey, payload);
+                _idempotency.Complete(scopedKey, payload);
                 _audit.Log("update_document_status", caller, true, detail: $"{doc.Id}->{doc.Status}");
                 return OperationResult<UpdateStatusResultDto>.Ok(result);
             }
             catch
             {
-                _idempotency.Fail(idempotencyKey);
+                _idempotency.Fail(scopedKey);
                 throw;
             }
         }
@@ -215,10 +212,9 @@ public sealed class DocumentWorkspaceAppService : IDocumentWorkspaceAppService
 
         try
         {
-            if (!_approval.Validate(approvalToken))
+            if (!TryValidateApproval(caller!, approvalToken, "request_external_notify", out var approvalDeny))
             {
-                _audit.Log("request_external_notify", caller, false, detail: "approval_required");
-                return OperationResult<NotifyResultDto>.Fail("approval_required", "Geçerli approvalToken gerekli.");
+                return OperationResult<NotifyResultDto>.Fail(approvalDeny!.Code, approvalDeny.Message);
             }
 
             var scan = _injectionGuard.Scan(externalText);
@@ -282,4 +278,37 @@ public sealed class DocumentWorkspaceAppService : IDocumentWorkspaceAppService
         deny = null;
         return true;
     }
+
+    /// <summary>
+    /// Yazma/bildirim onayı: geçerli jeton + Approver rolü zorunlu.
+    /// </summary>
+    private bool TryValidateApproval(
+        CallerContext caller,
+        string? approvalToken,
+        string action,
+        out ToolErrorDto? deny)
+    {
+        if (!_policy.HasRole(caller, ToolAuthorizationPolicy.RoleApprover)
+            || !_approval.Validate(approvalToken))
+        {
+            deny = new ToolErrorDto
+            {
+                Code = "approval_required",
+                Message = "Approver rolü ve geçerli approvalToken gerekli."
+            };
+            _audit.Log(
+                action,
+                caller,
+                false,
+                detail: "approval_required",
+                fields: new Dictionary<string, string> { ["approvalToken"] = approvalToken ?? "" });
+            return false;
+        }
+
+        deny = null;
+        return true;
+    }
+
+    private static string ScopeIdempotencyKey(string tenantId, string idempotencyKey) =>
+        $"{tenantId}:{idempotencyKey}";
 }

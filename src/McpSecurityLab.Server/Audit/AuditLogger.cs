@@ -29,10 +29,15 @@ public sealed class AuditLogger : IAuditLogger
         string? detail = null,
         IReadOnlyDictionary<string, string>? fields = null)
     {
-        var safeDetail = Redact(detail);
+        var safeDetail = RedactText(detail);
         var safeFields = fields is null
             ? null
-            : fields.ToDictionary(kv => kv.Key, kv => Redact(kv.Value) ?? string.Empty, StringComparer.OrdinalIgnoreCase);
+            : fields.ToDictionary(
+                kv => kv.Key,
+                kv => IsRedactedFieldName(kv.Key)
+                    ? "[REDACTED]"
+                    : (RedactText(kv.Value) ?? string.Empty),
+                StringComparer.OrdinalIgnoreCase);
 
         _logger.LogInformation(
             "Audit action={Action} success={Success} tenant={Tenant} subject={Subject} trace={Trace} detail={Detail} fields={Fields}",
@@ -45,7 +50,12 @@ public sealed class AuditLogger : IAuditLogger
             safeFields is null ? "-" : string.Join(";", safeFields.Select(kv => $"{kv.Key}={kv.Value}")));
     }
 
-    private string? Redact(string? value)
+    private bool IsRedactedFieldName(string fieldName) =>
+        _security.RedactLogFields.Any(f =>
+            !string.IsNullOrWhiteSpace(f)
+            && string.Equals(f.Trim(), fieldName, StringComparison.OrdinalIgnoreCase));
+
+    private string? RedactText(string? value)
     {
         if (string.IsNullOrEmpty(value))
         {
@@ -65,7 +75,7 @@ public sealed class AuditLogger : IAuditLogger
                 continue;
             }
 
-            // approvalToken=xxx veya "Key":"xxx" benzeri basit kalıplar
+            // Serbest metinde approvalToken=xxx / "Key":"xxx" kalıpları
             result = Regex.Replace(
                 result,
                 $@"(?i)({Regex.Escape(fieldHint)}\s*[=:]\s*)([^\s,;}}]+)",

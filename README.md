@@ -44,8 +44,8 @@ LICENSE
 
 Yapılandırma:
 
-- `appsettings.example.json` — Git’e gider (şablon; `CHANGE_ME` yer tutucular)
-- `appsettings.json` — yerel kopya; Git’e **gitmez**
+- `appsettings.example.json` — Git’e gider (şablon; `CHANGE_ME` yer tutucular); yüklemede **önce** okunur
+- `appsettings.json` — yerel kopya; Git’e **gitmez**; örnekten sonra yüklenir ve **yerel değerler üstün gelir**
 
 ## Kurulum
 
@@ -71,8 +71,8 @@ Loglar stderr’e yazılır; stdout MCP JSON-RPC için ayrılmıştır.
 |------|-----|-----|
 | `search_documents` | Reader+ | Salt okunur; minimized arama DTO |
 | `get_document_summary` | Reader+ | Kiracı eşleşmesi zorunlu |
-| `update_document_status` | Editor+ | `approvalToken` + `idempotencyKey` |
-| `request_external_notify` | Editor+ | Stub; `OpenWorld=true`; enjeksiyon taraması |
+| `update_document_status` | Editor+ ve Approver | `approvalToken` + `idempotencyKey` |
+| `request_external_notify` | Editor+ ve Approver | Stub; `OpenWorld=true`; enjeksiyon taraması |
 
 Örnek anahtarlar (şablonda): `lab-reader-key-CHANGE_ME`, `lab-editor-key-CHANGE_ME`, `lab-other-tenant-CHANGE_ME`. Onay: `approve-demo-token-CHANGE_ME`.
 
@@ -81,10 +81,13 @@ Loglar stderr’e yazılır; stdout MCP JSON-RPC için ayrılmıştır.
 - Bu laboratuvar **öğretim** içindir; anahtarlar ve jetonlar kasıtlı olarak zayıftır — üretimde kullanmayın.
 - `appsettings.json` asla commit edilmemelidir.
 - Reader yazma/bildirim çağrılarını yapamaz.
-- Kiracılar arası belge erişimi reddedilir.
+- Yazma/bildirim onayı: geçerli `approvalToken` **ve** `Approver` rolü gerekir (`lab-editor-key` örnekte her ikisini taşır).
+- Kiracılar arası belge erişimi istemciye `not_found` olarak yansır (var/yok sızıntısı yok).
+- Idempotency anahtarları kiracı kapsamında tutulur (`tenantId:idempotencyKey`).
 - Aynı `idempotencyKey` farklı istek gövdesiyle ConflictHash üretir; aynı gövde Replay döner.
 - `request_external_notify` gerçek dış çağrı yapmaz; enjeksiyon kalıpları (`ignore previous`, `send secret`, `exfiltrate`) Deny veya Escalate stub’ı üretir.
-- Denetim logları API anahtarı / `approvalToken` / `Key` alanlarını redakte eder.
+- `PromptInjectionGuard` kasıtlı olarak basit alt dizge (substring) taramasıdır — öğretim içindir, üretim tespit motoru değildir.
+- Denetim loglarında `RedactLogFields` ile eşleşen alan adlarının **değerleri** `[REDACTED]` olur; serbest metindeki anahtarlar da maskelenir.
 
 ## Testler
 
@@ -93,6 +96,8 @@ Process-içi DI ile `IDocumentWorkspaceAppService` üzerinden senaryolar:
 - Unauthorized_MissingKey_Deny
 - Reader_CannotCall_UpdateStatus
 - WrongTenant_GetDocument_Deny
+- Update_WithoutApproval_Deny
+- Notify_WithoutApproval_Deny
 - Idempotency_Replay_SameResult
 - Idempotency_ConflictHash
 - PromptInjection_Notify_BlockedOrEscalated

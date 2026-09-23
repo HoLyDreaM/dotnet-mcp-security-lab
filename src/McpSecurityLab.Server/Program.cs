@@ -20,10 +20,10 @@ builder.Logging.AddConsole(options =>
     options.LogToStandardErrorThreshold = LogLevel.Trace;
 });
 
-// Yerel appsettings.json (gitignore) veya örnek şablon.
+// Önce örnek şablon, sonra yerel appsettings.json (gitignore) — yerel değerler üstün gelir.
 builder.Configuration
-    .AddJsonFile("appsettings.json", optional: true, reloadOnChange: false)
-    .AddJsonFile("appsettings.example.json", optional: true, reloadOnChange: false);
+    .AddJsonFile("appsettings.example.json", optional: true, reloadOnChange: false)
+    .AddJsonFile("appsettings.json", optional: true, reloadOnChange: false);
 
 builder.Services.Configure<LabServerOptions>(builder.Configuration.GetSection(LabServerOptions.SectionName));
 builder.Services.Configure<AuthOptions>(builder.Configuration.GetSection(AuthOptions.SectionName));
