@@ -106,7 +106,7 @@ Process-içi DI ile `IDocumentWorkspaceAppService` üzerinden senaryolar:
 
 ## İlgili Makale
 
-[MCP Server Güvenliği: 7 Adımda Güvenli AI Tool Entegrasyonu](https://www.mehmet-ozdemir.com.tr/mcp-server-guvenligi-guvenli-ai-tool-entegrasyonu)
+[MCP Server Güvenliği: 7 Adımda Güvenli AI Tool Entegrasyonu](https://www.mehmet-ozdemir.com.tr/mcp-server-guvenligi-7-adimda-guvenli-ai-tool-entegrasyonu/)
 
 ## Yazar
 

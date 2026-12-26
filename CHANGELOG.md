@@ -2,6 +2,12 @@
 
 Tüm önemli değişiklikler bu dosyada tutulur.
 
+## [1.0.2] — 2026-12-26
+
+### Düzeltildi
+
+- İlgili makale bağlantıları blogdaki güncel adreslerle değiştirildi
+
 ## [1.0.1] — 2026-03-23
 
 ### Düzeltildi
